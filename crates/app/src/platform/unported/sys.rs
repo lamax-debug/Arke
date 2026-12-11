@@ -165,6 +165,14 @@ pub(crate) fn sync_ui_settings(cx: &mut gpui::App) {
 /// Gives a window a dark or light frame: the frame is the system's here, left as it is.
 pub(crate) fn set_dark_frame(_window: WindowRef, _dark: bool) {}
 
+/// Whether the system blurs behind windows the Windows 10 way: not here.
+pub(crate) fn supports_legacy_blur() -> bool {
+    false
+}
+
+/// Blurs what is behind a window (Windows 10): nothing to do here.
+pub(crate) fn set_legacy_blur(_window: WindowRef, _acrylic: Option<bool>) {}
+
 /// Whether the system draws Mica behind windows: not here.
 pub(crate) fn supports_mica() -> bool {
     false

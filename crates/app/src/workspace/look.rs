@@ -54,18 +54,25 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     }));
     // Material follows the setting; machines without Mica always get solid (Acrylic included).
     theme::set_mica(look.material != crate::settings::Material::Solid);
-    theme::set_acrylic(look.material == crate::settings::Material::Acrylic);
-    window.set_background_appearance(if theme::mica() {
-        match look.material {
-            crate::settings::Material::MicaAlt => gpui::WindowBackgroundAppearance::MicaAltBackdrop,
-            crate::settings::Material::Acrylic => gpui::WindowBackgroundAppearance::AcrylicBackdrop,
-            crate::settings::Material::Mica | crate::settings::Material::Solid => {
-                gpui::WindowBackgroundAppearance::MicaBackdrop
-            }
-        }
-    } else {
-        gpui::WindowBackgroundAppearance::Opaque
-    });
+    // Windows 10's blur (fork) shows the windows behind as Acrylic does, so the layers over it
+    // need Acrylic's heavier cover for text to stay legible.
+    theme::set_acrylic(
+        matches!(
+            look.material,
+            crate::settings::Material::Acrylic | crate::settings::Material::Blur
+        ) || theme::legacy_blur(),
+    );
+    window.set_background_appearance(window_background(Some(look.material)));
+    // Fork, Windows 10: GPUI's `Blurred` above makes the window see-through; the blur itself is
+    // set here, Acrylic or the plain blur the setting picks.
+    if theme::legacy_blur()
+        && let Some(hwnd) = Explorer::owner_from(window)
+    {
+        crate::platform::sys::set_legacy_blur(
+            hwnd,
+            theme::mica().then_some(look.material != crate::settings::Material::Blur),
+        );
+    }
     let chosen = match SettingsStore::global(cx).read(cx).settings.theme {
         crate::settings::ThemeMode::Light => Some(false),
         crate::settings::ThemeMode::Dark => Some(true),
@@ -84,6 +91,27 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
         && let Some(hwnd) = Explorer::owner_from(window)
     {
         crate::platform::sys::set_dark_frame(hwnd, dark);
+    }
+}
+
+/// The window background for the material (`None`: settings not read yet, as a window opens).
+/// Solid, or no translucency here: opaque. Windows 10 (fork): see-through, and [`apply_theme`]
+/// sets the blur.
+pub(crate) fn window_background(
+    material: Option<crate::settings::Material>,
+) -> gpui::WindowBackgroundAppearance {
+    use crate::settings::Material;
+    use gpui::WindowBackgroundAppearance as Background;
+    if !theme::mica() {
+        return Background::Opaque;
+    }
+    if theme::legacy_blur() {
+        return Background::Blurred;
+    }
+    match material {
+        Some(Material::MicaAlt) => Background::MicaAltBackdrop,
+        Some(Material::Acrylic | Material::Blur) => Background::AcrylicBackdrop,
+        Some(Material::Mica | Material::Solid) | None => Background::MicaBackdrop,
     }
 }
 

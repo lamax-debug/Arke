@@ -981,6 +981,20 @@ pub fn mica_available() -> bool {
     MICA_AVAILABLE.load(Ordering::Relaxed)
 }
 
+/// Fork: the translucent frame comes from Windows 10's blur behind the window
+/// (`SetWindowCompositionAttribute`) instead of Mica. Set once at startup.
+static LEGACY_BLUR: AtomicBool = AtomicBool::new(false);
+
+/// Records that the translucent frame is Windows 10's blur (once, at startup).
+pub fn set_legacy_blur(on: bool) {
+    LEGACY_BLUR.store(on, Ordering::Relaxed);
+}
+
+/// Whether the translucent frame is Windows 10's blur rather than Mica.
+pub fn legacy_blur() -> bool {
+    LEGACY_BLUR.load(Ordering::Relaxed)
+}
+
 /// Mica window background (Windows 11): the frame becomes translucent and shows the material.
 /// Off when the user picks Solid; cannot turn on where unavailable. Mica Alt and Acrylic count as
 /// Mica here: the same surfaces show them.

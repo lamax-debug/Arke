@@ -334,6 +334,17 @@ material.acrylic:
   ru: "Акрил"
   fr: "Acrylique"
   ko: "아크릴"
+material.blur:
+  en: Blur
+  zh-TW: 模糊
+  zh-CN: 模糊
+  de: Unschärfe
+  es: Desenfoque
+  pt-BR: Desfoque
+  ja: ぼかし
+  ru: "Размытие"
+  fr: "Flou"
+  ko: "흐림"
 material.solid:
   en: Solid
   zh-TW: 實色

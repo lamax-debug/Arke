@@ -301,6 +301,81 @@ pub fn set_dark_frame(window: WindowRef, dark: bool) {
     }
 }
 
+/// Windows 10 from 1809 (build 17763) up to Windows 11: no Mica, but the undocumented
+/// `SetWindowCompositionAttribute` can still blur what is behind a window (fork: translucent
+/// frame on Windows 10).
+pub fn supports_legacy_blur() -> bool {
+    matches!(windows_version(), Some((10, _, build)) if (17763..22000).contains(&build))
+}
+
+/// Blurs what is behind the window with `SetWindowCompositionAttribute` (Windows 10, see
+/// [`supports_legacy_blur`]). `acrylic`: `ACCENT_ENABLE_ACRYLICBLURBEHIND`, the frosted look
+/// closest to Windows 11 (Windows 10 may lag while such a window is dragged); otherwise
+/// `ACCENT_ENABLE_BLURBEHIND`, a plain blur without the lag. `None` turns it off. The window's
+/// own translucent layers give the color, so the accent's tint is all but clear.
+pub fn set_legacy_blur(window: WindowRef, acrylic: Option<bool>) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    use windows::core::{BOOL, s, w};
+
+    #[repr(C)]
+    struct AccentPolicy {
+        state: u32,
+        flags: u32,
+        gradient: u32,
+        animation: u32,
+    }
+    #[repr(C)]
+    struct CompositionData {
+        attribute: u32,
+        data: *mut core::ffi::c_void,
+        size: usize,
+    }
+    type SetWindowCompositionAttribute =
+        unsafe extern "system" fn(HWND, *mut CompositionData) -> BOOL;
+    /// `WCA_ACCENT_POLICY`
+    const ACCENT_POLICY: u32 = 19;
+
+    let (state, gradient) = match acrylic {
+        None => (0, 0),
+        // Acrylic with a fully clear tint is drawn opaque by some builds: alpha 1 of 255.
+        Some(true) => (4, 0x0100_0000),
+        Some(false) => (3, 0),
+    };
+    // SAFETY: the name is a valid wide string; user32 is loaded in every GUI process.
+    let Ok(user32) = (unsafe { GetModuleHandleW(w!("user32.dll")) }) else {
+        return;
+    };
+    // SAFETY: user32 is a live module handle and the name a valid C string.
+    let Some(proc) = (unsafe { GetProcAddress(user32, s!("SetWindowCompositionAttribute")) })
+    else {
+        log::debug!("SetWindowCompositionAttribute is missing");
+        return;
+    };
+    // SAFETY: the export has this signature on every Windows 10 and 11 build.
+    let set = unsafe {
+        std::mem::transmute::<unsafe extern "system" fn() -> isize, SetWindowCompositionAttribute>(
+            proc,
+        )
+    };
+    let mut accent = AccentPolicy {
+        state,
+        flags: 0,
+        gradient,
+        animation: 0,
+    };
+    let mut data = CompositionData {
+        attribute: ACCENT_POLICY,
+        data: (&raw mut accent).cast(),
+        size: size_of::<AccentPolicy>(),
+    };
+    // SAFETY: hwnd is Arke's own live window; data points at a live, correctly sized policy.
+    let ok = unsafe { set(HWND(window.raw() as *mut _), &raw mut data) };
+    if !ok.as_bool() {
+        log::debug!("SetWindowCompositionAttribute({state}) failed");
+    }
+}
+
 /// Windows version (major, minor, build). RtlGetVersion ignores the compatibility manifest.
 pub fn windows_version() -> Option<(u32, u32, u32)> {
     use windows::Wdk::System::SystemServices::RtlGetVersion;

@@ -5,12 +5,18 @@ use gpui::{App, Bounds, WindowBounds, px, size};
 
 use crate::{explorer, platform, settings};
 
-/// Mica backdrop on Windows 11. Off when ARKE_THEME forces light or dark, since Mica follows the
+/// Mica backdrop on Windows 11, or (fork) Windows 10's blur behind the window
+/// ([`use_legacy_blur`]). Off when ARKE_THEME forces light or dark, since Mica follows the
 /// system theme and a mismatch looks washed out. `ARKE_NO_MICA` disables it.
 pub(crate) fn use_mica() -> bool {
-    platform::sys::supports_mica()
+    (platform::sys::supports_mica() || platform::sys::supports_legacy_blur())
         && std::env::var_os("ARKE_NO_MICA").is_none()
         && std::env::var_os("ARKE_THEME").is_none()
+}
+
+/// Fork: the translucent frame is Windows 10's blur (`SetWindowCompositionAttribute`), not Mica.
+pub(crate) fn use_legacy_blur() -> bool {
+    use_mica() && !platform::sys::supports_mica()
 }
 
 /// New window size: 75% of the usable screen (so large screens don't get a tiny window), clamped to

@@ -69,7 +69,7 @@ pub(crate) mod update_page;
 mod welcome;
 pub(crate) mod whats_new_page;
 pub(crate) use follow_rename::follow_rename_everywhere;
-pub(crate) use look::{apply_theme, chosen_accent};
+pub(crate) use look::{apply_theme, chosen_accent, window_background};
 pub(crate) use report_page::{ReportDraft, ReportNote};
 // Tests read the Settings page's own state.
 #[cfg(test)]

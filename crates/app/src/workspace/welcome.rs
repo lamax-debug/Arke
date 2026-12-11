@@ -785,25 +785,15 @@ impl WelcomePage {
             panel::theme_tiles(s, &theme_focus, theme_held, THEME_TILE),
         ));
         if theme::mica_available() {
-            let options = [
-                Material::Mica,
-                Material::MicaAlt,
-                Material::Acrylic,
-                Material::Solid,
-            ];
-            let labels = [
-                t!("material.mica"),
-                t!("material.mica_alt"),
-                t!("material.acrylic"),
-                t!("material.solid"),
-            ];
+            let options = Material::offered();
+            let labels: Vec<_> = options.iter().map(|m| m.label()).collect();
             body = body.child(labelled(
                 t!("settings.material"),
                 self.tiles(
                     ("welcome-material", Group::Material, t!("settings.material")),
-                    (&options[..], &labels[..]),
-                    s.material,
-                    live(&options, |m, s| s.material = m),
+                    (options, &labels[..]),
+                    s.material.as_offered(),
+                    live(options, |m, s| s.material = m),
                     material_preview,
                     window,
                 ),
@@ -1998,7 +1988,7 @@ fn material_preview(material: Material, (width, height): (f32, f32)) -> gpui::Di
         Material::Mica => 0.72,
         Material::MicaAlt => 0.84,
         // The window shows more of what is behind it than with Mica.
-        Material::Acrylic => 0.6,
+        Material::Acrylic | Material::Blur => 0.6,
         Material::Solid => 1.,
     };
     let frame = match material {

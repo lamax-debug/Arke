@@ -86,17 +86,16 @@ pub(super) fn dark_style(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
     )
 }
 
-/// The materials of the sidebar and the top bar (Windows 11 only).
-pub(super) fn material_options() -> [(Material, Cow<'static, str>); 4] {
-    [
-        (Material::Mica, t!("material.mica")),
-        (Material::MicaAlt, t!("material.mica_alt")),
-        (Material::Acrylic, t!("material.acrylic")),
-        (Material::Solid, t!("material.solid")),
-    ]
+/// The materials of the sidebar and the top bar (Windows 11; fork: Windows 10 too).
+pub(super) fn material_options() -> Vec<(Material, Cow<'static, str>)> {
+    Material::offered()
+        .iter()
+        .map(|&material| (material, material.label()))
+        .collect()
 }
 
-/// Whether the material is shown: on Windows 11 only. Without it the tint is the card's own row.
+/// Whether the material is shown: where the frame can be translucent (Windows 11; fork:
+/// Windows 10 too). Without it the tint is the card's own row.
 pub(super) fn material_shown(_: &Page<'_>) -> bool {
     theme::mica_available()
 }
@@ -111,7 +110,7 @@ pub(super) fn material(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
         choice(
             "material",
             &material_options(),
-            p.s.material,
+            p.s.material.as_offered(),
             |st, v| st.material = v,
             p.ui,
         ),

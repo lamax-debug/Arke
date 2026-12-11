@@ -380,11 +380,7 @@ fn open_workspace_window(
             window_min_size: Some(size(theme::scaled_px(720.), theme::scaled_px(480.))),
             // Windows 11: Mica shows through the frame (sidebar, top bar); the list is a layer on
             // top.
-            window_background: if theme::mica() {
-                gpui::WindowBackgroundAppearance::MicaBackdrop
-            } else {
-                gpui::WindowBackgroundAppearance::Opaque
-            },
+            window_background: crate::workspace::window_background(None),
             ..Default::default()
         },
         move |window, cx| {

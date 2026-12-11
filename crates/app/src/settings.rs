@@ -144,6 +144,8 @@ mod lenient {
 /// `"backdrop": "acrylic"`, which 0.10 ignores.
 const BACKDROP_KEY: &str = "backdrop";
 const BACKDROP_ACRYLIC: &str = "acrylic";
+/// Fork: Blur is stored the same way as Acrylic (`"backdrop": "blur"`).
+const BACKDROP_BLUR: &str = "blur";
 
 /// Keys that are not fields but are read or written by code of their own, so they are never kept
 /// in [`Settings::other`] and written back: `backdrop` is written by [`downgrade_material`] only
@@ -165,10 +167,13 @@ fn downgrade_material(value: &mut serde_json::Value) {
     let Some(object) = value.as_object_mut() else {
         return;
     };
-    if object.get("material").and_then(serde_json::Value::as_str) == Some("acrylic") {
-        object.insert("material".into(), "mica".into());
-        object.insert(BACKDROP_KEY.into(), BACKDROP_ACRYLIC.into());
-    }
+    let backdrop = match object.get("material").and_then(serde_json::Value::as_str) {
+        Some("acrylic") => BACKDROP_ACRYLIC,
+        Some("blur") => BACKDROP_BLUR,
+        _ => return,
+    };
+    object.insert("material".into(), "mica".into());
+    object.insert(BACKDROP_KEY.into(), backdrop.into());
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -338,17 +343,54 @@ pub(crate) enum DarkShade {
     Gray,
 }
 
-/// Window background material. Mica, Mica Alt and Acrylic need Windows 11; everything else is
-/// solid.
+/// Window background material. Mica, Mica Alt and Acrylic need Windows 11; on Windows 10 (fork)
+/// Acrylic and Blur are Windows 10's own blur, and Mica and Mica Alt count as Acrylic there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Material {
     #[default]
     Mica,
     MicaAlt,
-    /// The desktop and the windows behind, blurred (`DWMSBT_TRANSIENTWINDOW`).
+    /// The desktop and the windows behind, blurred (`DWMSBT_TRANSIENTWINDOW`; Windows 10:
+    /// `ACCENT_ENABLE_ACRYLICBLURBEHIND`).
     Acrylic,
+    /// Fork, Windows 10 only: a plain blur of what is behind (`ACCENT_ENABLE_BLURBEHIND`), which
+    /// doesn't lag while the window is dragged as Windows 10's Acrylic can. Elsewhere: Acrylic.
+    Blur,
     Solid,
+}
+
+impl Material {
+    /// The materials offered on this system: Windows 11's four, or (fork) Windows 10's Acrylic,
+    /// Blur and Solid.
+    pub(crate) fn offered() -> &'static [Self] {
+        if crate::theme::legacy_blur() {
+            &[Self::Acrylic, Self::Blur, Self::Solid]
+        } else {
+            &[Self::Mica, Self::MicaAlt, Self::Acrylic, Self::Solid]
+        }
+    }
+
+    /// The offered material this one shows as: on Windows 10, Mica and Mica Alt are Acrylic;
+    /// on Windows 11, Blur is.
+    pub(crate) fn as_offered(self) -> Self {
+        match self {
+            Self::Mica | Self::MicaAlt if crate::theme::legacy_blur() => Self::Acrylic,
+            Self::Blur if !crate::theme::legacy_blur() => Self::Acrylic,
+            other => other,
+        }
+    }
+
+    /// The setting's name, as the settings show it.
+    pub(crate) fn label(self) -> std::borrow::Cow<'static, str> {
+        match self {
+            Self::Mica => rust_i18n::t!("material.mica"),
+            Self::MicaAlt => rust_i18n::t!("material.mica_alt"),
+            Self::Acrylic => rust_i18n::t!("material.acrylic"),
+            Self::Blur => rust_i18n::t!("material.blur"),
+            Self::Solid => rust_i18n::t!("material.solid"),
+        }
+    }
 }
 
 /// Where a new window opens when no path is given.
@@ -2086,8 +2128,10 @@ impl Settings {
         else {
             return;
         };
-        if map.get(BACKDROP_KEY).and_then(serde_json::Value::as_str) == Some(BACKDROP_ACRYLIC) {
-            self.material = Material::Acrylic;
+        match map.get(BACKDROP_KEY).and_then(serde_json::Value::as_str) {
+            Some(BACKDROP_ACRYLIC) => self.material = Material::Acrylic,
+            Some(BACKDROP_BLUR) => self.material = Material::Blur,
+            _ => {}
         }
     }
 
@@ -2920,6 +2964,7 @@ mod tests {
             Material::Mica,
             Material::MicaAlt,
             Material::Acrylic,
+            Material::Blur,
             Material::Solid,
         ] {
             let saved = Settings {
@@ -2930,7 +2975,9 @@ mod tests {
             let bytes = std::fs::read(&path).unwrap();
             let old: Look010 = serde_json::from_slice(&bytes).unwrap();
             let read_as_expected = match material {
-                Material::Mica | Material::Acrylic => matches!(old.material, Material010::Mica),
+                Material::Mica | Material::Acrylic | Material::Blur => {
+                    matches!(old.material, Material010::Mica)
+                }
                 Material::MicaAlt => matches!(old.material, Material010::MicaAlt),
                 Material::Solid => matches!(old.material, Material010::Solid),
             };
@@ -2938,8 +2985,8 @@ mod tests {
             let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
             assert_eq!(
                 json.get("backdrop").is_some(),
-                material == Material::Acrylic,
-                "backdrop only for Acrylic"
+                matches!(material, Material::Acrylic | Material::Blur),
+                "backdrop only for Acrylic and Blur"
             );
             assert_eq!(load(&path).unwrap().material, material);
         }

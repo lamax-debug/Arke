@@ -172,7 +172,7 @@ use crate::open_request::{
 use crate::platform::SystemShell;
 use crate::resident_service::{HandOff, hand_off, quit_with_last_window, start_resident_service};
 use crate::tray::install_tray;
-use crate::window_place::use_mica;
+use crate::window_place::{use_legacy_blur, use_mica};
 use arke_core::takeover::Target;
 
 /// Single binary: `arke.exe --indexd <command>` is the background service (arke-indexd) and opens
@@ -307,6 +307,7 @@ fn app_main(mut args: Args) {
     platform::sys::refresh_ui_settings();
     rust_i18n::set_locale(&platform::sys::ui_locale());
     theme::set_mica_available(use_mica());
+    theme::set_legacy_blur(use_legacy_blur());
     // From here any filesystem call on this thread trips a debug assertion.
     arke_core::fs::mark_ui_thread();
     arke_core::archive::set_free_space(platform::sys::free_space);
